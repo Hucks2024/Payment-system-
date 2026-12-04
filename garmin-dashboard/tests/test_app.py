@@ -120,3 +120,41 @@ def test_vo2_split_by_sport():
     v = normalize_vo2(raw)
     assert v["running"] == 57.1 and [p["value"] for p in v["series"]] == [57.1]
     assert v["cycling"] == 69.4 and len(v["cyclingSeries"]) == 1
+
+
+def test_static_build_demo(tmp_path):
+    import json
+    import subprocess
+    import sys
+    from pathlib import Path
+
+    script = Path(__file__).resolve().parents[1] / "build_static.py"
+    out = tmp_path / "site"
+    r = subprocess.run([sys.executable, str(script), "--demo", "--out", str(out)], capture_output=True, text=True)
+    assert r.returncode == 0, r.stderr
+    html = (out / "index.html").read_text()
+    assert 'data-static-src="data.json"' in html
+    assert 'href="static/css/style.css"' in html  # relative, works under /<repo>/ on Pages
+    assert 'action="/logout"' not in html and 'id="end-date"' not in html
+    assert 'name="robots" content="noindex"' in html
+    data = json.loads((out / "data.json").read_text())
+    assert data["demo"] is True and len(data["trend"]) == 28
+    assert (out / "static/vendor/chart.umd.min.js").exists() and (out / ".nojekyll").exists()
+
+
+def test_static_build_requires_key(tmp_path):
+    import os
+    import shutil
+    import subprocess
+    import sys
+    from pathlib import Path
+
+    # Copy the app without its .env so no key can be found anywhere.
+    src = Path(__file__).resolve().parents[1]
+    app_copy = tmp_path / "app"
+    shutil.copytree(src, app_copy, ignore=shutil.ignore_patterns(".env", ".venv", "__pycache__", "tests", "docs-preview"))
+    env = {k: v for k, v in os.environ.items() if k != "GARMIN_PERSONAL_API_KEY"}
+    r = subprocess.run([sys.executable, str(app_copy / "build_static.py"), "--out", str(tmp_path / "o")],
+                       capture_output=True, text=True, env=env)
+    assert r.returncode == 2 and "GARMIN_PERSONAL_API_KEY" in r.stderr
+    assert not (tmp_path / "o").exists()

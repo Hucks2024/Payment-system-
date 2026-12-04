@@ -2,7 +2,14 @@
 (function () {
   "use strict";
 
-  const state = { days: 14, endDate: null, data: null, charts: [] };
+  const state = { days: 14, endDate: null, data: null, charts: [], full: null };
+  // Static build (GitHub Pages): data comes from a pre-built JSON file instead of the API.
+  const STATIC_SRC = document.body.dataset.staticSrc || null;
+
+  // Keep the last `days` days of a full (28-day) payload, for the static site's range switch.
+  function sliceDays(full, days) {
+    return { ...full, days, trend: full.trend.slice(-days) };
+  }
   const $ = (sel, root = document) => root.querySelector(sel);
   const el = (tag, cls, text) => {
     const n = document.createElement(tag);
@@ -56,6 +63,16 @@
     if (!state.data) renderSkeleton();
     $("#error").hidden = true;
     try {
+      if (STATIC_SRC) {
+        if (!state.full || refresh) {
+          const res = await fetch(`${STATIC_SRC}?t=${Date.now()}`, { headers: { Accept: "application/json" } });
+          if (!res.ok) throw new Error(`Request failed (${res.status})`);
+          state.full = await res.json();
+        }
+        state.data = sliceDays(state.full, state.days);
+        render();
+        return;
+      }
       const res = await fetch(`/api/dashboard?${params}`, { headers: { Accept: "application/json" } });
       const body = await res.json().catch(() => ({}));
       if (res.status === 401 && body.reauth) { window.location.href = "/login"; return; }
@@ -84,15 +101,17 @@
 
     $("#who").textContent = d.profile.displayName ? `· ${d.profile.displayName}` : "";
     $("#asof").textContent = `Showing ${fmtDay(d.anchorDate, { weekday: "long", day: "numeric", month: "long", year: "numeric" })}`;
-    $("#fetched").textContent = `Fetched ${new Date(d.fetchedAt).toLocaleString()}.`;
+    $("#fetched").textContent = `${STATIC_SRC ? "Updated" : "Fetched"} ${new Date(d.fetchedAt).toLocaleString()}.`;
     document.querySelectorAll(".day-label").forEach((n) => { n.textContent = `· ${shortDay(d.anchorDate)}`; });
-    if (!$("#end-date").value) $("#end-date").value = d.requestedDate;
+    if ($("#end-date") && !$("#end-date").value) $("#end-date").value = d.requestedDate;
 
     const banner = $("#banner");
     if (d.anchorDate < d.requestedDate) {
       const lag = Math.round((parseDay(d.requestedDate) - parseDay(d.anchorDate)) / 86400000);
       banner.replaceChildren(el("span", "status-icon", "!"), el("span", null,
-        `Your latest synced data is from ${fmtDay(d.anchorDate)}, ${lag} day${lag === 1 ? "" : "s"} before the date you picked. Sync your watch in the Garmin Connect app to see newer data.`));
+        STATIC_SRC
+          ? `The latest synced data is from ${fmtDay(d.anchorDate)}, ${lag} day${lag === 1 ? "" : "s"} before this page was last updated. The page picks up new data a few hours after the watch syncs with Garmin Connect.`
+          : `Your latest synced data is from ${fmtDay(d.anchorDate)}, ${lag} day${lag === 1 ? "" : "s"} before the date you picked. Sync your watch in the Garmin Connect app to see newer data.`));
       banner.hidden = false;
     } else banner.hidden = true;
 
@@ -586,8 +605,9 @@
       });
     });
     const dateInput = $("#end-date");
-    dateInput.max = new Date().toISOString().slice(0, 10);
-    dateInput.addEventListener("change", () => { state.endDate = dateInput.value || null; load(); });
+    if (!dateInput) { /* static build has no date picker */ }
+    else dateInput.max = new Date().toISOString().slice(0, 10);
+    if (dateInput) dateInput.addEventListener("change", () => { state.endDate = dateInput.value || null; load(); });
     $("#refresh").addEventListener("click", () => load(true));
     $("#theme-toggle").addEventListener("click", () => {
       const root = document.documentElement;

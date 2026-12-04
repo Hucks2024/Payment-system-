@@ -3,14 +3,14 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="csrf-token" content="{{ csrf_token() }}">
+  {% if not static_src %}<meta name="csrf-token" content="{{ csrf_token() }}">{% endif %}
   <title>Health dashboard</title>
   <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
   <script src="{{ url_for('static', filename='js/theme.js') }}"></script>
   <script src="{{ url_for('static', filename='vendor/chart.umd.min.js') }}" defer></script>
   <script src="{{ url_for('static', filename='js/dashboard.js') }}" defer></script>
 </head>
-<body>
+<body{% if static_src %} data-static-src="{{ static_src }}"{% endif %}>
   <header class="topbar">
     <div class="brand">
       <span class="brand-mark" aria-hidden="true"></span>
@@ -23,14 +23,18 @@
         <button type="button" role="radio" data-days="14" aria-checked="true">14 days</button>
         <button type="button" role="radio" data-days="{{ max_days }}" aria-checked="false">{{ max_days }} days</button>
       </div>
+      {% if not static_src %}
       <label class="sr-only" for="end-date">Show data up to</label>
       <input type="date" id="end-date">
-      <button type="button" class="btn btn-ghost" id="refresh" title="Fetch fresh data from Garmin">Refresh</button>
+      {% endif %}
+      <button type="button" class="btn btn-ghost" id="refresh" title="{{ 'Reload the latest published data' if static_src else 'Fetch fresh data from Garmin' }}">Refresh</button>
       <button type="button" class="btn btn-ghost" id="theme-toggle" aria-label="Toggle dark mode">Theme</button>
+      {% if not static_src %}
       <form method="post" action="{{ url_for('logout') }}">
         <input type="hidden" name="csrf" value="{{ csrf_token() }}">
         <button class="btn btn-ghost" type="submit">Sign out</button>
       </form>
+      {% endif %}
     </div>
   </header>
 
